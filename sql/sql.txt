@@ -1,0 +1,28 @@
+WITH params AS (
+    SELECT 
+        '2023-01-16'::DATE AS fecha_buscar,
+        'LABORAL_ANTERIOR' AS modo -- Opciones: 'FECHA_EXACTA', 'LABORAL_ANTERIOR', 'DIA_ANTERIOR'
+)
+SELECT e.id_proyecto, e.cod_est, e.apellidos, e.nombre, e.fecha_grado 
+FROM dsa.estud_pry e, params
+WHERE e.fecha_grado = CASE params.modo
+    -- Fecha exacta
+    WHEN 'FECHA_EXACTA' THEN params.fecha_buscar
+    
+    -- Día laboral anterior
+    WHEN 'LABORAL_ANTERIOR' THEN (
+        SELECT MAX(fecha_grado)
+        FROM dsa.estud_pry
+        WHERE fecha_grado < params.fecha_buscar
+        AND EXTRACT(DOW FROM fecha_grado) NOT IN (0, 6)
+    )
+    
+    -- Día anterior (cualquiera)
+    WHEN 'DIA_ANTERIOR' THEN (
+        SELECT MAX(fecha_grado)
+        FROM dsa.estud_pry
+        WHERE fecha_grado < params.fecha_buscar
+    )
+    
+    ELSE CURRENT_DATE -- Por defecto
+END;

@@ -1,0 +1,263 @@
+WITH params AS (
+    SELECT 
+        '2023-01-16'::DATE AS fecha_buscar,
+        'SEMANA_ACTUAL' AS modo, -- Ver opciones abajo
+        2 AS cantidad -- Para modos que requieren cantidad (N semanas, N meses, etc.)
+)
+SELECT e.id_proyecto, e.cod_est, e.apellidos, e.nombre, e.fecha_grado 
+FROM dsa.estud_pry e, params
+WHERE 
+    CASE params.modo
+        -- ============== SEMANAS ==============
+        -- Semana actual (Lunes a Domingo)
+        WHEN 'SEMANA_ACTUAL' THEN 
+            e.fecha_grado >= DATE_TRUNC('week', params.fecha_buscar)
+            AND e.fecha_grado < DATE_TRUNC('week', params.fecha_buscar) + INTERVAL '7 days'
+        
+        -- N semanas anteriores
+        WHEN 'N_SEMANAS_ATRAS' THEN
+            e.fecha_grado >= DATE_TRUNC('week', params.fecha_buscar - (params.cantidad || ' weeks')::INTERVAL)
+            AND e.fecha_grado < DATE_TRUNC('week', params.fecha_buscar - (params.cantidad || ' weeks')::INTERVAL) + INTERVAL '7 days'
+        
+        -- Semana pasada
+        WHEN 'SEMANA_ANTERIOR' THEN
+            e.fecha_grado >= DATE_TRUNC('week', params.fecha_buscar) - INTERVAL '7 days'
+            AND e.fecha_grado < DATE_TRUNC('week', params.fecha_buscar)
+        
+        -- Últimas N semanas (incluyendo actual)
+        WHEN 'ULTIMAS_N_SEMANAS' THEN
+            e.fecha_grado >= DATE_TRUNC('week', params.fecha_buscar) - ((params.cantidad - 1) || ' weeks')::INTERVAL
+            AND e.fecha_grado <= params.fecha_buscar
+        
+        -- ============== MESES ==============
+        -- Mes actual
+        WHEN 'MES_ACTUAL' THEN
+            e.fecha_grado >= DATE_TRUNC('month', params.fecha_buscar)
+            AND e.fecha_grado < DATE_TRUNC('month', params.fecha_buscar) + INTERVAL '1 month'
+        
+        -- N meses anteriores
+        WHEN 'N_MESES_ATRAS' THEN
+            e.fecha_grado >= DATE_TRUNC('month', params.fecha_buscar - (params.cantidad || ' months')::INTERVAL)
+            AND e.fecha_grado < DATE_TRUNC('month', params.fecha_buscar - (params.cantidad || ' months')::INTERVAL) + INTERVAL '1 month'
+        
+        -- Mes anterior
+        WHEN 'MES_ANTERIOR' THEN
+            e.fecha_grado >= DATE_TRUNC('month', params.fecha_buscar) - INTERVAL '1 month'
+            AND e.fecha_grado < DATE_TRUNC('month', params.fecha_buscar)
+        
+        -- Últimos N meses (incluyendo actual)
+        WHEN 'ULTIMOS_N_MESES' THEN
+            e.fecha_grado >= DATE_TRUNC('month', params.fecha_buscar) - ((params.cantidad - 1) || ' months')::INTERVAL
+            AND e.fecha_grado <= params.fecha_buscar
+        
+        -- ============== TRIMESTRES ==============
+        -- Trimestre actual
+        WHEN 'TRIMESTRE_ACTUAL' THEN
+            e.fecha_grado >= DATE_TRUNC('quarter', params.fecha_buscar)
+            AND e.fecha_grado < DATE_TRUNC('quarter', params.fecha_buscar) + INTERVAL '3 months'
+        
+        -- N trimestres atrás
+        WHEN 'N_TRIMESTRES_ATRAS' THEN
+            e.fecha_grado >= DATE_TRUNC('quarter', params.fecha_buscar - (params.cantidad * 3 || ' months')::INTERVAL)
+            AND e.fecha_grado < DATE_TRUNC('quarter', params.fecha_buscar - (params.cantidad * 3 || ' months')::INTERVAL) + INTERVAL '3 months'
+        
+        -- ============== AÑOS ==============
+        -- Año actual
+        WHEN 'ANIO_ACTUAL' THEN
+            e.fecha_grado >= DATE_TRUNC('year', params.fecha_buscar)
+            AND e.fecha_grado < DATE_TRUNC('year', params.fecha_buscar) + INTERVAL '1 year'
+        
+        -- Año específico (usar cantidad como año, ej: 2020)
+        WHEN 'ANIO_ESPECIFICO' THEN
+            EXTRACT(YEAR FROM e.fecha_grado) = params.cantidad
+        
+        -- N años atrás
+        WHEN 'N_ANIOS_ATRAS' THEN
+            e.fecha_grado >= DATE_TRUNC('year', params.fecha_buscar - (params.cantidad || ' years')::INTERVAL)
+            AND e.fecha_grado < DATE_TRUNC('year', params.fecha_buscar - (params.cantidad || ' years')::INTERVAL) + INTERVAL '1 year'
+        
+        -- Año anterior
+        WHEN 'ANIO_ANTERIOR' THEN
+            e.fecha_grado >= DATE_TRUNC('year', params.fecha_buscar) - INTERVAL '1 year'
+            AND e.fecha_grado < DATE_TRUNC('year', params.fecha_buscar)
+        
+        -- Últimos N años (incluyendo actual)
+        WHEN 'ULTIMOS_N_ANIOS' THEN
+            e.fecha_grado >= DATE_TRUNC('year', params.fecha_buscar) - ((params.cantidad - 1) || ' years')::INTERVAL
+            AND e.fecha_grado <= params.fecha_buscar
+        
+        -- ============== DÍAS ==============
+        -- Hoy
+        WHEN 'HOY' THEN
+            e.fecha_grado = params.fecha_buscar
+        
+        -- Ayer
+        WHEN 'AYER' THEN
+            e.fecha_grado = params.fecha_buscar - INTERVAL '1 day'
+        
+        -- Últimos N días
+        WHEN 'ULTIMOS_N_DIAS' THEN
+            e.fecha_grado >= params.fecha_buscar - (params.cantidad || ' days')::INTERVAL
+            AND e.fecha_grado <= params.fecha_buscar
+        
+        -- Últimos N días laborales
+        WHEN 'ULTIMOS_N_DIAS_LABORALES' THEN
+            e.fecha_grado >= params.fecha_buscar - (params.cantidad * 2 || ' days')::INTERVAL
+            AND e.fecha_grado <= params.fecha_buscar
+            AND EXTRACT(DOW FROM e.fecha_grado) NOT IN (0, 6)
+        
+        -- ============== RANGOS PERSONALIZADOS ==============
+        -- Entre fechas (requiere modificar params para incluir fecha_fin)
+        WHEN 'RANGO_FECHAS' THEN
+            e.fecha_grado >= params.fecha_buscar
+            AND e.fecha_grado <= params.fecha_buscar + (params.cantidad || ' days')::INTERVAL
+        
+        -- Desde inicio del año hasta fecha actual
+        WHEN 'YTD' THEN -- Year To Date
+            e.fecha_grado >= DATE_TRUNC('year', params.fecha_buscar)
+            AND e.fecha_grado <= params.fecha_buscar
+        
+        -- Desde inicio del mes hasta fecha actual
+        WHEN 'MTD' THEN -- Month To Date
+            e.fecha_grado >= DATE_TRUNC('month', params.fecha_buscar)
+            AND e.fecha_grado <= params.fecha_buscar
+        
+        -- Desde inicio del trimestre hasta fecha actual
+        WHEN 'QTD' THEN -- Quarter To Date
+            e.fecha_grado >= DATE_TRUNC('quarter', params.fecha_buscar)
+            AND e.fecha_grado <= params.fecha_buscar
+        
+        ELSE TRUE -- Por defecto, todos los registros
+    END
+ORDER BY e.fecha_grado DESC;WITH params AS (
+    SELECT 
+        '2023-01-16'::DATE AS fecha_buscar,
+        'SEMANA_ACTUAL' AS modo, -- Ver opciones abajo
+        2 AS cantidad -- Para modos que requieren cantidad (N semanas, N meses, etc.)
+)
+SELECT e.id_proyecto, e.cod_est, e.apellidos, e.nombre, e.fecha_grado 
+FROM dsa.estud_pry e, params
+WHERE 
+    CASE params.modo
+        -- ============== SEMANAS ==============
+        -- Semana actual (Lunes a Domingo)
+        WHEN 'SEMANA_ACTUAL' THEN 
+            e.fecha_grado >= DATE_TRUNC('week', params.fecha_buscar)
+            AND e.fecha_grado < DATE_TRUNC('week', params.fecha_buscar) + INTERVAL '7 days'
+        
+        -- N semanas anteriores
+        WHEN 'N_SEMANAS_ATRAS' THEN
+            e.fecha_grado >= DATE_TRUNC('week', params.fecha_buscar - (params.cantidad || ' weeks')::INTERVAL)
+            AND e.fecha_grado < DATE_TRUNC('week', params.fecha_buscar - (params.cantidad || ' weeks')::INTERVAL) + INTERVAL '7 days'
+        
+        -- Semana pasada
+        WHEN 'SEMANA_ANTERIOR' THEN
+            e.fecha_grado >= DATE_TRUNC('week', params.fecha_buscar) - INTERVAL '7 days'
+            AND e.fecha_grado < DATE_TRUNC('week', params.fecha_buscar)
+        
+        -- Últimas N semanas (incluyendo actual)
+        WHEN 'ULTIMAS_N_SEMANAS' THEN
+            e.fecha_grado >= DATE_TRUNC('week', params.fecha_buscar) - ((params.cantidad - 1) || ' weeks')::INTERVAL
+            AND e.fecha_grado <= params.fecha_buscar
+        
+        -- ============== MESES ==============
+        -- Mes actual
+        WHEN 'MES_ACTUAL' THEN
+            e.fecha_grado >= DATE_TRUNC('month', params.fecha_buscar)
+            AND e.fecha_grado < DATE_TRUNC('month', params.fecha_buscar) + INTERVAL '1 month'
+        
+        -- N meses anteriores
+        WHEN 'N_MESES_ATRAS' THEN
+            e.fecha_grado >= DATE_TRUNC('month', params.fecha_buscar - (params.cantidad || ' months')::INTERVAL)
+            AND e.fecha_grado < DATE_TRUNC('month', params.fecha_buscar - (params.cantidad || ' months')::INTERVAL) + INTERVAL '1 month'
+        
+        -- Mes anterior
+        WHEN 'MES_ANTERIOR' THEN
+            e.fecha_grado >= DATE_TRUNC('month', params.fecha_buscar) - INTERVAL '1 month'
+            AND e.fecha_grado < DATE_TRUNC('month', params.fecha_buscar)
+        
+        -- Últimos N meses (incluyendo actual)
+        WHEN 'ULTIMOS_N_MESES' THEN
+            e.fecha_grado >= DATE_TRUNC('month', params.fecha_buscar) - ((params.cantidad - 1) || ' months')::INTERVAL
+            AND e.fecha_grado <= params.fecha_buscar
+        
+        -- ============== TRIMESTRES ==============
+        -- Trimestre actual
+        WHEN 'TRIMESTRE_ACTUAL' THEN
+            e.fecha_grado >= DATE_TRUNC('quarter', params.fecha_buscar)
+            AND e.fecha_grado < DATE_TRUNC('quarter', params.fecha_buscar) + INTERVAL '3 months'
+        
+        -- N trimestres atrás
+        WHEN 'N_TRIMESTRES_ATRAS' THEN
+            e.fecha_grado >= DATE_TRUNC('quarter', params.fecha_buscar - (params.cantidad * 3 || ' months')::INTERVAL)
+            AND e.fecha_grado < DATE_TRUNC('quarter', params.fecha_buscar - (params.cantidad * 3 || ' months')::INTERVAL) + INTERVAL '3 months'
+        
+        -- ============== AÑOS ==============
+        -- Año actual
+        WHEN 'ANIO_ACTUAL' THEN
+            e.fecha_grado >= DATE_TRUNC('year', params.fecha_buscar)
+            AND e.fecha_grado < DATE_TRUNC('year', params.fecha_buscar) + INTERVAL '1 year'
+        
+        -- Año específico (usar cantidad como año, ej: 2020)
+        WHEN 'ANIO_ESPECIFICO' THEN
+            EXTRACT(YEAR FROM e.fecha_grado) = params.cantidad
+        
+        -- N años atrás
+        WHEN 'N_ANIOS_ATRAS' THEN
+            e.fecha_grado >= DATE_TRUNC('year', params.fecha_buscar - (params.cantidad || ' years')::INTERVAL)
+            AND e.fecha_grado < DATE_TRUNC('year', params.fecha_buscar - (params.cantidad || ' years')::INTERVAL) + INTERVAL '1 year'
+        
+        -- Año anterior
+        WHEN 'ANIO_ANTERIOR' THEN
+            e.fecha_grado >= DATE_TRUNC('year', params.fecha_buscar) - INTERVAL '1 year'
+            AND e.fecha_grado < DATE_TRUNC('year', params.fecha_buscar)
+        
+        -- Últimos N años (incluyendo actual)
+        WHEN 'ULTIMOS_N_ANIOS' THEN
+            e.fecha_grado >= DATE_TRUNC('year', params.fecha_buscar) - ((params.cantidad - 1) || ' years')::INTERVAL
+            AND e.fecha_grado <= params.fecha_buscar
+        
+        -- ============== DÍAS ==============
+        -- Hoy
+        WHEN 'HOY' THEN
+            e.fecha_grado = params.fecha_buscar
+        
+        -- Ayer
+        WHEN 'AYER' THEN
+            e.fecha_grado = params.fecha_buscar - INTERVAL '1 day'
+        
+        -- Últimos N días
+        WHEN 'ULTIMOS_N_DIAS' THEN
+            e.fecha_grado >= params.fecha_buscar - (params.cantidad || ' days')::INTERVAL
+            AND e.fecha_grado <= params.fecha_buscar
+        
+        -- Últimos N días laborales
+        WHEN 'ULTIMOS_N_DIAS_LABORALES' THEN
+            e.fecha_grado >= params.fecha_buscar - (params.cantidad * 2 || ' days')::INTERVAL
+            AND e.fecha_grado <= params.fecha_buscar
+            AND EXTRACT(DOW FROM e.fecha_grado) NOT IN (0, 6)
+        
+        -- ============== RANGOS PERSONALIZADOS ==============
+        -- Entre fechas (requiere modificar params para incluir fecha_fin)
+        WHEN 'RANGO_FECHAS' THEN
+            e.fecha_grado >= params.fecha_buscar
+            AND e.fecha_grado <= params.fecha_buscar + (params.cantidad || ' days')::INTERVAL
+        
+        -- Desde inicio del año hasta fecha actual
+        WHEN 'YTD' THEN -- Year To Date
+            e.fecha_grado >= DATE_TRUNC('year', params.fecha_buscar)
+            AND e.fecha_grado <= params.fecha_buscar
+        
+        -- Desde inicio del mes hasta fecha actual
+        WHEN 'MTD' THEN -- Month To Date
+            e.fecha_grado >= DATE_TRUNC('month', params.fecha_buscar)
+            AND e.fecha_grado <= params.fecha_buscar
+        
+        -- Desde inicio del trimestre hasta fecha actual
+        WHEN 'QTD' THEN -- Quarter To Date
+            e.fecha_grado >= DATE_TRUNC('quarter', params.fecha_buscar)
+            AND e.fecha_grado <= params.fecha_buscar
+        
+        ELSE TRUE -- Por defecto, todos los registros
+    END
+ORDER BY e.fecha_grado DESC;
